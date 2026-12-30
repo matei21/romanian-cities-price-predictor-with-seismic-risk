@@ -34,3 +34,27 @@ python -u scripts/seismic_density.py AMCCRS.json 300   # câte clădiri din list
 ```
 
 `data/sample_storia_test.csv` conține doar câmpuri structurate și link-ul (fără descrieri, fără date de contact).
+
+## Pipeline-ul datasetului (30 dec. 2026)
+
+```bash
+python -u scripts/scrape_storia.py index          # lista anunțurilor din toate paginile de căutare (~30 min)
+python -u scripts/scrape_storia.py ads --buc 4000 # pagini de anunț: tot Craiova/Galați/Iași + 4.000 București (~7 h, se reia)
+python -u scripts/scrape_olx.py                   # doar anunțurile postate direct pe OLX (~1 h, se reia)
+python -u scripts/seismic_lists.py --amccrs amccrs.json --iasi iasi.pdf --craiova craiova_wb.pdf  # -> data/seismic_buildings.csv
+python scripts/galati_blocks.py                   # -> data/galati_blocks_geocoded.csv
+python -u scripts/build_dataset.py --sample200    # -> data/sample_200.csv; fără argument -> data/dataset_final.csv
+python scripts/eval_text_features.py score        # regex vs. 100 de anunțuri etichetate manual
+```
+
+| Fișier | Conținut |
+| --- | --- |
+| `data/sample_200.csv` | 187 de anunțuri Storia din București (după eliminarea duplicatelor), toate coloanele finale. Pentru codul comun și modele până vine datasetul final. |
+| `data/seismic_buildings.csv` | 3.453 de clădiri din listele București (AMCCRS), Iași, Craiova; 87% geocodate la nivel de clădire (Nominatim, 1 cerere/s). |
+| `data/galati_blocks_geocoded.csv` | Cele 62 de blocuri din Galați (63 de rânduri: un rând conține 2 blocuri); 62 la nivel de clădire (OSM + imo360 + web), cu sursa fiecărui punct. |
+| `data/text_extraction_eval.csv` | Acuratețea regex-ului pe descrieri față de 100 de anunțuri etichetate manual: 90–98% pe câmp. Regulile au fost reglate pe aceleași anunțuri, deci cifra e optimistă; urmează o verificare pe 50 de anunțuri noi. |
+
+Ce am aflat rulând pipeline-ul:
+- OLX raportează `totalElements` plafonat la 1.000; numărul real e în `visibleElements`. Peste 19.000 de anunțuri OLX din București erau copii Storia; au rămas 1.061 de anunțuri postate direct pe OLX în cele 4 orașe.
+- Anunțurile postate direct pe OLX au de obicei raza de 7 km (punctul e centrul orașului). Pentru ele distanțele OSM rămân goale. Dacă titlul sau descrierea pomenește un cartier cunoscut (din Storia sau OSM), punctul se mută în centrul cartierului (`geo_source = text_neighborhood`, `geo_precision = 1500`).
+- `in_seismic_list` după adresă: strada se potrivește aproximativ (rapidfuzz ≥ 90), numărul trebuie să fie exact sau în intervalul din listă (fără asta, „Pantelimon 363” se potrivea cu „Pantelimon 33”).
