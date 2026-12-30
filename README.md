@@ -49,12 +49,20 @@ python scripts/eval_text_features.py score        # regex vs. 100 de anunțuri e
 
 | Fișier | Conținut |
 | --- | --- |
-| `data/sample_200.csv` | 187 de anunțuri Storia din București (după eliminarea duplicatelor), toate coloanele finale. Pentru codul comun și modele până vine datasetul final. |
+| `data/dataset_final.csv` | **7.369 de anunțuri** (31 dec. 2026): București 3.748, Iași 2.439, Craiova 678, Galați 504; 6.409 Storia + 960 OLX. 26 de feature-uri + `price_per_m2` + coloane meta (`geo_source` arată de unde vine punctul). Fără descrieri și fără date de contact. |
+| `data/sample_200.csv` | 200 de anunțuri aleatorii din București cu coordonate de pe site, aceleași coloane. |
 | `data/seismic_buildings.csv` | 3.453 de clădiri din listele București (AMCCRS), Iași, Craiova; 87% geocodate la nivel de clădire (Nominatim, 1 cerere/s). |
 | `data/galati_blocks_geocoded.csv` | Cele 62 de blocuri din Galați (63 de rânduri: un rând conține 2 blocuri); 62 la nivel de clădire (OSM + imo360 + web), cu sursa fiecărui punct. |
-| `data/text_extraction_eval.csv` | Acuratețea regex-ului pe descrieri față de 100 de anunțuri etichetate manual: 90–98% pe câmp. Regulile au fost reglate pe aceleași anunțuri, deci cifra e optimistă; urmează o verificare pe 50 de anunțuri noi. |
+| `data/text_extraction_eval.csv` | Acuratețea regex-ului pe descrieri față de 100 de anunțuri etichetate manual: 90–98% pe câmp (regulile au fost reglate pe ele). |
+| `data/text_extraction_eval_holdout.csv` | Aceeași măsurătoare pe 50 de anunțuri noi, nefolosite la reglaj: **88–98%** pe câmp; asta e cifra pentru raport. Cele mai slabe: balcon și parcare (88%). |
 
 Ce am aflat rulând pipeline-ul:
 - OLX raportează `totalElements` plafonat la 1.000; numărul real e în `visibleElements`. Peste 19.000 de anunțuri OLX din București erau copii Storia; au rămas 1.061 de anunțuri postate direct pe OLX în cele 4 orașe.
 - Anunțurile postate direct pe OLX au de obicei raza de 7 km (punctul e centrul orașului). Pentru ele distanțele OSM rămân goale. Dacă titlul sau descrierea pomenește un cartier cunoscut (din Storia sau OSM), punctul se mută în centrul cartierului (`geo_source = text_neighborhood`, `geo_precision = 1500`).
 - `in_seismic_list` după adresă: strada se potrivește aproximativ (rapidfuzz ≥ 90), numărul trebuie să fie exact sau în intervalul din listă (fără asta, „Pantelimon 363” se potrivea cu „Pantelimon 33”).
+
+Cifre din `dataset_final.csv`:
+- Mediana EUR/m²: București 2.156, Craiova 2.083, Iași 1.979, Galați 1.331.
+- De la 9.378 de anunțuri brute la 7.369: 625 sunt anunțuri Storia repostate de pe OLX; restul sunt duplicate (același oraș, camere, etaj, suprafață ±1 m², preț ±2 %, sub 100 m sau același cartier). Între ele intră și apartamente identice din același proiect nou; notăm asta în raport.
+- `in_seismic_list = 1` la 148 de anunțuri (130 după coordonate, 18 după adresa din descriere). Un anunț în bloc din 1990+ sau nou nu poate fi potrivit cu lista. Mediana EUR/m²: 1.880 în clădirile din listă, 2.026 în rest.
+- Golurile: `dist_metro` gol în afara Bucureștiului (ca în plan); distanțele OSM goale la 3% (anunțuri OLX fără locație); `n_risk_buildings_*` goale la 13% (punct cu rază peste 1 km).

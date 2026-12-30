@@ -5,7 +5,7 @@ Run: python -u scripts/build_dataset.py [--sample200]
 Inputs : data/raw/raw_storia.jsonl, data/raw/raw_olx.jsonl (optional),
          data/seismic_buildings.csv, data/galati_blocks_geocoded.csv (optional).
 Outputs: data/dataset_final.csv (26 features + target + meta columns, no descriptions),
-         data/sample_200.csv with --sample200 (first 200 Bucharest Storia ads),
+         data/sample_200.csv with --sample200 (200 random Bucharest ads with site coordinates),
          data/raw/dataset_debug.csv (all intermediate columns, not published).
 """
 import argparse
@@ -271,6 +271,8 @@ def add_seismic(df):
     df["n_risk_buildings_250m"] = np.nan
     df["n_risk_buildings_1km"] = np.nan
     df["seismic_match"] = None
+    # Buildings on the lists are old; a listing in a building from 1990+ or a new build cannot be one of them.
+    df["_recent"] = (df["year_band"].isin(["1990-2000", "dupa-2000"]) | (df["is_new_build"] == 1)).values
     s = load_seismic()
     if s is None:
         print("no seismic list yet: seismic columns left empty")
@@ -299,7 +301,7 @@ def add_seismic(df):
             sub = sc[bl].reset_index(drop=True)
             rows = df.loc[m].index
             for li, si in zip(*q):
-                if not prec[li]:
+                if not prec[li] or df.at[rows[li], "_recent"]:
                     continue
                 row = sub.iloc[si]
                 d = df.loc[rows[li]]
@@ -310,6 +312,8 @@ def add_seismic(df):
         # street + number written in the description: street fuzzy (>= 90), number exact or inside a range
         streets = sc["street_norm"].tolist()
         for i in df.index[(df["city"] == city) & df["txt_address"].notna() & (df["in_seismic_list"] == 0)]:
+            if df.at[i, "_recent"]:
+                continue
             st, num = split_addr(df.at[i, "txt_address"])
             if not st or num is None:
                 continue
@@ -318,7 +322,7 @@ def add_seismic(df):
                 if pd.notna(lo) and lo <= num <= hi:
                     df.loc[i, ["in_seismic_list", "seismic_class", "seismic_match"]] = [1, sc.at[j, "seismic_class"], "address"]
                     break
-    return df
+    return df.drop(columns="_recent")
 
 
 def main():
@@ -346,8 +350,8 @@ def main():
     df.drop(columns=["description"]).to_csv(f"{RAW}/dataset_debug.csv", index=False)
     out = df[META + TARGET + FEATURES]
     if a.sample200:
-        b = out[out["city"] == "bucuresti"]
-        s = pd.concat([b[b["source_site"] == "storia"], b[(b["source_site"] == "olx") & (b["geo_source"] == "site")]]).head(200)
+        b = out[(out["city"] == "bucuresti") & (out["geo_source"] == "site")]
+        s = b.sample(min(200, len(b)), random_state=0)
         s.to_csv("data/sample_200.csv", index=False)
         print(f"data/sample_200.csv: {len(s)} rows")
     else:
